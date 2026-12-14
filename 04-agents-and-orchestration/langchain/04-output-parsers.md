@@ -1,6 +1,6 @@
 # Module 4: Output Parsers
 
-[← Previous: Prompts](./03-prompts.md) | [Index](./README.md)
+[← Previous: Prompts](./03-prompts.md) | [Index](./README.md) | [Next: Memory →](./05-memory.md)
 
 ---
 
