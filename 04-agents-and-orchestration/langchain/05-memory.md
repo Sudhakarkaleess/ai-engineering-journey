@@ -18,7 +18,7 @@ chat.invoke("What is my name?")       # -> "I don't know your name."
 1. **Unbounded token cost:** Resending the entire chat history on every turn grows cost quadratically.
 2. **Context window overflow:** Long chats eventually crash when exceeding model token limits.
 3. **No built-in compression:** Summarizing older turns while keeping recent messages verbatim requires custom logic.
-4. **No multi-user persistence:** Real web apps (FastAPI / Cloud Run) need separate, database-backed chat threads per user (`thread_id`).
+4. **No multi-user isolation:** Real web apps (FastAPI / Cloud Run) need separate, database-backed chat threads per user (`thread_id`).
 
 ---
 
@@ -27,8 +27,6 @@ chat.invoke("What is my name?")       # -> "I don't know your name."
 The DeepLearning.AI notebook demonstrates 4 memory classes with `ConversationChain`:
 
 ### A. `ConversationBufferMemory` (Full Verbatim History)
-Stores **every** turn in full. You can inspect it with `memory.buffer` or `memory.load_memory_variables({})`, and manually inject turns with `memory.save_context(...)`.
-
 ```python
 # CLASSIC LANGCHAIN (Course Notebook)
 from langchain.chat_models import ChatOpenAI
@@ -54,8 +52,6 @@ print(memory.load_memory_variables({}))
 ```
 
 ### B. `ConversationBufferWindowMemory` (Sliding Window of Last `k` Turns)
-Keeps only the last `k` human/AI exchanges to cap token growth:
-
 ```python
 # CLASSIC LANGCHAIN (Course Notebook)
 from langchain.memory import ConversationBufferWindowMemory
@@ -65,7 +61,6 @@ memory.save_context({"input": "Hi"}, {"output": "What's up"})
 memory.save_context({"input": "Not much, just hanging"}, {"output": "Cool"})
 print(memory.load_memory_variables({}))  # Only keeps "Not much, just hanging" / "Cool"
 
-# Inside ConversationChain with k=1:
 memory = ConversationBufferWindowMemory(k=1)
 conversation = ConversationChain(llm=llm, memory=memory, verbose=False)
 
@@ -75,8 +70,6 @@ conversation.predict(input="What is my name?")  # FORGETS "Andrew" because k=1 o
 ```
 
 ### C. `ConversationTokenBufferMemory` (Strict Token Budget)
-Limits memory by **exact token count** (requires `tiktoken`) rather than number of turns:
-
 ```python
 # CLASSIC LANGCHAIN (Course Notebook)
 from langchain.memory import ConversationTokenBufferMemory
@@ -92,8 +85,6 @@ print(memory.load_memory_variables({}))  # Drops oldest turns to stay <= 50 toke
 ```
 
 ### D. `ConversationSummaryBufferMemory` (Recent Verbatim + Summarized Older Turns)
-Keeps recent messages verbatim up to `max_token_limit` and uses an LLM to **summarize** older messages so key facts aren't lost:
-
 ```python
 # CLASSIC LANGCHAIN (Course Notebook)
 from langchain.memory import ConversationSummaryBufferMemory
@@ -113,8 +104,6 @@ memory.save_context({"input": "Hello"}, {"output": "What's up"})
 memory.save_context({"input": "Not much, just hanging"}, {"output": "Cool"})
 memory.save_context({"input": "What is on the schedule today?"}, {"output": schedule})
 
-print(memory.load_memory_variables({}))  # System summary of the schedule!
-
 conversation = ConversationChain(llm=llm, memory=memory, verbose=True)
 conversation.predict(input="What would be a good demo to show?")
 # -> Uses the summarized schedule to recommend an LLM/LangChain demo for the Italian restaurant lunch!
@@ -123,24 +112,26 @@ print(memory.load_memory_variables({}))
 
 ---
 
-## 3. Modern Production LangChain (Current Standard: LangGraph + `trim_messages`)
+## 3. Modern Production LangChain: LangGraph Checkpointers + `trim_messages`
 
 In modern LangChain, `ConversationChain` and `Conversation*Memory` classes are **deprecated** because they couldn't cleanly handle multi-user sessions, async streaming, or database persistence.
 
-Today, production apps use **LangGraph Checkpointers** (backed by `InMemorySaver` for dev or `PostgresSaver` / Redis in GCP Cloud SQL) + **`trim_messages`** (modern replacement for Window/Token Buffer Memory) or a **summary node** (modern replacement for Summary Buffer Memory):
+### Our Custom Teaching Example: Multi-User GCP Cloud Assistant (Vertex AI Gemini + LangGraph)
+Notice how two different users (`user-sudhakar` and `user-priya`) chat with the **same** deployed Cloud Run app without ever leaking each other's conversation history — while `trim_messages` caps token costs:
 
 ```python
-# MODERN PRODUCTION (LangGraph Checkpointer + trim_messages)
+# MODERN PRODUCTION (GCP Vertex AI Gemini + LangGraph Checkpointer + trim_messages)
 from langchain_core.messages import trim_messages
-from langchain_openai import ChatOpenAI
+from langchain_google_vertexai import ChatVertexAI
+# Or OpenAI: from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import StateGraph, MessagesState, START
 
-model = ChatOpenAI(model="gpt-4o-mini", temperature=0.0)
+model = ChatVertexAI(model="gemini-2.5-flash", temperature=0.0)
 
-# Modern equivalent of ConversationTokenBufferMemory / WindowMemory
+# Modern replacement for WindowMemory / TokenBufferMemory
 trimmer = trim_messages(
-    max_tokens=150,
+    max_tokens=200,
     strategy="last",
     token_counter=model,
     include_system=True,
@@ -148,24 +139,31 @@ trimmer = trim_messages(
 )
 
 def call_model(state: MessagesState):
-    trimmed_messages = trimmer.invoke(state["messages"])
-    response = model.invoke(trimmed_messages)
+    trimmed = trimmer.invoke(state["messages"])
+    response = model.invoke(trimmed)
     return {"messages": [response]}
 
 builder = StateGraph(MessagesState)
 builder.add_node("model", call_model)
 builder.add_edge(START, "model")
 
-# Swap InMemorySaver() with PostgresSaver (Cloud SQL / Neon) in production
+# Dev: InMemorySaver() | Production on GCP: PostgresSaver (Cloud SQL / Neon)
 app = builder.compile(checkpointer=InMemorySaver())
 
-# Multi-user session isolation via thread_id
-config = {"configurable": {"thread_id": "andrew-session-1"}}
+# Session 1: Sudhakar's isolated thread
+sudhakar_cfg = {"configurable": {"thread_id": "user-sudhakar-01"}}
+app.invoke({"messages": [("human", "Hi, I'm Sudhakar and I'm deploying RAG on Cloud Run.")]}, sudhakar_cfg)
 
-app.invoke({"messages": [("human", "Hi, my name is Andrew")]}, config)
-app.invoke({"messages": [("human", "What is 1+1?")]}, config)
-res = app.invoke({"messages": [("human", "What is my name?")]}, config)
-print(res["messages"][-1].content)  # "Your name is Andrew."
+# Session 2: Priya's isolated thread (runs concurrently on the same server!)
+priya_cfg = {"configurable": {"thread_id": "user-priya-01"}}
+app.invoke({"messages": [("human", "Hi, I'm Priya and I'm writing BigQuery SQL pipelines.")]}, priya_cfg)
+
+# Each user gets ONLY their own memory back!
+res1 = app.invoke({"messages": [("human", "What am I working on?")]}, sudhakar_cfg)
+res2 = app.invoke({"messages": [("human", "What am I working on?")]}, priya_cfg)
+
+print("Sudhakar:", res1["messages"][-1].content)  # "...deploying RAG on Cloud Run."
+print("Priya:", res2["messages"][-1].content)     # "...writing BigQuery SQL pipelines."
 ```
 
 ---
@@ -177,5 +175,5 @@ print(res["messages"][-1].content)  # "Your name is Andrew."
 | `ConversationChain` + `ConversationBufferMemory` | **LangGraph `StateGraph(MessagesState)` + Checkpointer** (`InMemorySaver` / `PostgresSaver`) |
 | `ConversationBufferWindowMemory(k=...)` | `trim_messages(..., max_tokens=k, token_counter=len)` |
 | `ConversationTokenBufferMemory(max_token_limit=...)` | `trim_messages(..., max_tokens=..., token_counter=model)` |
-| `ConversationSummaryBufferMemory` | **LangGraph Summarization Node** (stores running `summary` in graph state when messages exceed threshold) |
+| `ConversationSummaryBufferMemory` | **LangGraph Summarization Node** (compresses older messages into a `summary` state field) |
 | Single global `memory` object | Isolated multi-user sessions via **`config={"configurable": {"thread_id": "..."}}`** |

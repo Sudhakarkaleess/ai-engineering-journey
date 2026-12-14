@@ -4,11 +4,13 @@
 
 ---
 
-## 1. The Legacy Issue: Direct Raw API Calls (Course Part 1)
-In the course notebook, Andrew Ng first shows calling OpenAI directly using the legacy `openai` v0.x SDK:
+## 1. The Legacy Issue: Direct Raw API Calls
+
+### A. Andrew Ng Course Example (Raw OpenAI SDK v0.x)
+In the course notebook, Andrew Ng first calls OpenAI directly using the legacy `openai` v0.x SDK:
 
 ```python
-# LEGACY (Pre-LangChain & OpenAI SDK v0.x — now deprecated)
+# LEGACY (Pre-LangChain & OpenAI SDK v0.x — removed in openai>=1.0)
 import os
 import openai
 from dotenv import load_dotenv, find_dotenv
@@ -30,15 +32,35 @@ def get_completion(prompt, model=llm_model):
 get_completion("What is 1+1?")
 ```
 
-### What Was Wrong With This Approach?
-1. **Breaking SDK changes:** `openai.ChatCompletion.create` was removed in `openai>=1.0` (replaced by `OpenAI().chat.completions.create(...)`).
-2. **Vendor lock-in:** Google's `google-genai` SDK uses `client.models.generate_content(...).text`, while Anthropic uses `client.messages.create(...).content[0].text`. Switching providers meant rewriting every helper function.
-3. **No standard streaming/batch/retry interface** across providers.
+### B. Our Custom Example: Why Multi-Provider Raw SDKs Hurt
+Notice how completely different the raw SDK code is if you also want to call **Google Gemini** alongside **OpenAI**:
+
+```python
+# Raw OpenAI SDK (v1+)
+from openai import OpenAI
+oa_client = OpenAI()
+oa_resp = oa_client.chat.completions.create(
+    model="gpt-4o-mini",
+    messages=[{"role": "user", "content": "What is a SQL window function?"}],
+)
+print(oa_resp.choices[0].message.content)  # OpenAI-specific path
+
+# Raw Google GenAI SDK (completely different method & response path!)
+from google import genai
+g_client = genai.Client(vertexai=True, project="my-gcp-project", location="us-central1")
+g_resp = g_client.models.generate_content(
+    model="gemini-2.5-flash",
+    contents="What is a SQL window function?",
+)
+print(g_resp.text)  # Google-specific path
+```
+
+**Problem:** Switching providers or running A/B tests between OpenAI and Vertex AI Gemini forces you to rewrite every API call and response extractor.
 
 ---
 
 ## 2. Classic LangChain (2023 Course Style)
-The course introduces `ChatOpenAI` to abstract the model behind a clean object:
+Andrew Ng's course introduces `ChatOpenAI` to wrap the model behind a clean object:
 
 ```python
 # CLASSIC LANGCHAIN (Course Notebook — deprecated import & __call__)
@@ -53,35 +75,49 @@ chat = ChatOpenAI(temperature=0.0, model="gpt-3.5-turbo")
 
 ---
 
-## 3. Modern Production LangChain (Current Standard)
-Today, model integrations live in dedicated provider packages (`langchain-openai`, `langchain-google-vertexai`), models are newer/cheaper/faster (`gpt-4o-mini`, `gemini-2.5-flash`), and **`.invoke()`** replaces calling `chat(...)` directly:
+## 3. Modern Production LangChain (OpenAI + GCP Vertex AI Gemini)
 
+Today, provider integrations live in lightweight dedicated packages (`langchain-openai`, `langchain-google-vertexai`), and **every model** supports `.invoke()`, `.stream()`, `.batch()`, and `await .ainvoke()`.
+
+### Side-by-Side: OpenAI vs. GCP Vertex AI (Gemini)
 ```python
-# MODERN LANGCHAIN — OpenAI
+# Option 1: OpenAI
 from langchain_openai import ChatOpenAI
-
 chat = ChatOpenAI(model="gpt-4o-mini", temperature=0.0, max_tokens=500)
+
+# Option 2: Google Cloud Vertex AI (uses IAM Service Account — no API key needed!)
+from langchain_google_vertexai import ChatVertexAI
+chat = ChatVertexAI(model="gemini-2.5-flash", temperature=0.0, max_tokens=500)
+
+# Option 3: Universal provider-agnostic initializer
+from langchain.chat_models import init_chat_model
+chat = init_chat_model("gemini-2.5-flash", model_provider="google_vertexai", temperature=0.0)
+
 response = chat.invoke("What is 1+1?")
-print(response.content)
+print(response.content)  # Always .content regardless of provider!
 ```
 
+### Our Custom Teaching Example: Streaming & Batching (Data Engineering Q&A)
+One huge advantage of modern LangChain models is getting **token streaming** and **parallel batching** for free:
+
 ```python
-# MODERN LANGCHAIN — Google Cloud Vertex AI (1-line swap!)
 from langchain_google_vertexai import ChatVertexAI
 
-chat = ChatVertexAI(model="gemini-2.5-flash", temperature=0.0, max_tokens=500)
-response = chat.invoke("What is 1+1?")
-print(response.content)
-```
+llm = ChatVertexAI(model="gemini-2.5-flash", temperature=0.0, max_tokens=300)
 
-```python
-# MODERN UNIVERSAL INITIALIZER (init_chat_model — provider-agnostic!)
-from langchain.chat_models import init_chat_model
+# 1. Streaming tokens (great for Cloud Run / FastAPI chat UIs)
+for chunk in llm.stream("Explain BigQuery partitioning vs clustering in 3 bullet points."):
+    print(chunk.content, end="", flush=True)
 
-# Switch provider via config/env without changing imports
-chat = init_chat_model("gemini-2.5-flash", model_provider="google_vertexai", temperature=0.0)
-response = chat.invoke("What is 1+1?")
-print(response.content)
+# 2. Parallel batching (process multiple questions concurrently)
+questions = [
+    "What does GROUP BY do in SQL?",
+    "What is the difference between INNER JOIN and LEFT JOIN?",
+    "What is pgvector used for?",
+]
+answers = llm.batch(questions)
+for q, a in zip(questions, answers):
+    print(f"\nQ: {q}\nA: {a.content}")
 ```
 
 ---
@@ -90,10 +126,10 @@ print(response.content)
 
 | What Changed | Classic Course (2023) | Modern Production (Current) |
 |---|---|---|
-| **Import** | `from langchain.chat_models import ChatOpenAI` | `from langchain_openai import ChatOpenAI` or `init_chat_model(...)` |
+| **Import** | `from langchain.chat_models import ChatOpenAI` | `from langchain_openai import ChatOpenAI` / `ChatVertexAI` / `init_chat_model` |
 | **Model name** | `gpt-3.5-turbo` / `gpt-3.5-turbo-0301` | `gpt-4o-mini`, `gemini-2.5-flash`, `claude-sonnet-4` |
-| **Calling the model** | `chat(messages)` | `chat.invoke(messages)` / `chat.stream(...)` / `await chat.ainvoke(...)` |
-| **GCP integration** | Required OpenAI API key | `ChatVertexAI` uses IAM Service Accounts (no static API keys!) |
+| **Calling the model** | `chat(messages)` | `.invoke()`, `.stream()`, `.batch()`, `await .ainvoke()` |
+| **GCP Security** | Required OpenAI API key | `ChatVertexAI` authenticates via GCP **IAM Service Accounts** |
 
-- **`temperature=0.0`**: Best for extraction, routing, classification, and JSON outputs.
-- **`temperature=0.7–0.9`**: Used when you want creative naming, brainstorming, or varied copy.
+- **`temperature=0.0`**: Best for extraction, SQL generation, routing, and JSON outputs.
+- **`temperature=0.7–0.9`**: Used for creative naming, brainstorming, or varied copy.

@@ -5,7 +5,7 @@
 ---
 
 ## 1. The Legacy Issue: LLM Outputs Are Strings, Not Dictionaries (Course Example)
-In the course notebook, we want to extract structured fields (`gift`, `delivery_days`, `price_value`) from a leaf-blower customer review:
+In the course notebook, Andrew Ng extracts structured fields (`gift`, `delivery_days`, `price_value`) from a leaf-blower customer review:
 
 ```python
 customer_review = """\
@@ -29,13 +29,13 @@ response.content.get("gift")  # AttributeError: 'str' object has no attribute 'g
 ```
 
 **Why raw `json.loads()` also fails in production:**
-- Extra commentary (`"Sure! Here is the JSON:"`) or markdown code fences crash `json.loads()`.
-- Wrong data types (e.g., `"two days"` string instead of `2` integer, or a single string instead of a `list[str]`).
+- Extra commentary (`"Sure! Here is the JSON:"`) or markdown fences crash `json.loads()`.
+- Wrong data types (`"two days"` string instead of `2` int; string instead of `list[str]`).
 
 ---
 
 ## 2. Classic LangChain (2023 Course Example: `ResponseSchema` + `StructuredOutputParser`)
-The course solves this by defining `ResponseSchema` objects, generating `format_instructions`, injecting them into the prompt, and parsing the text back into a Python `dict`:
+The course defines `ResponseSchema` objects, generates `format_instructions`, injects them into the prompt, and parses the text back into a Python `dict`:
 
 ```python
 # CLASSIC LANGCHAIN (Course Notebook — largely superseded today)
@@ -77,36 +77,25 @@ messages = prompt.format_messages(text=customer_review, format_instructions=form
 response = chat(messages)
 output_dict = output_parser.parse(response.content)
 
-print(type(output_dict))             # <class 'dict'>
-print(output_dict.get("delivery_days"))  # '2' (Note: often still a string, not validated as int!)
+print(type(output_dict))                 # <class 'dict'>
+print(output_dict.get("delivery_days"))  # '2' (often still a string, not validated as int!)
 ```
-
-### Limitation of Classic `StructuredOutputParser`
-- Still relies on prompt text instructions (the LLM can still hallucinate invalid JSON or return `"2"` as a string instead of `int`).
-- Requires duplicating field descriptions in both the prompt and `ResponseSchema`.
 
 ---
 
-## 3. Modern Production LangChain (Current Standard: Pydantic + `.with_structured_output()`)
-Modern models (Gemini, GPT-4o, Claude) support **native JSON Schema / Tool-Calling structured outputs**. LangChain pairs this with **Pydantic** for guaranteed schema compliance and strict Python types:
+## 3. Modern Production LangChain: Pydantic + `.with_structured_output()`
 
+### A. Andrew Ng's Leaf-Blower Example — Modernized with Pydantic
 ```python
-# MODERN LANGCHAIN (Pydantic + .with_structured_output() + LCEL)
+# MODERN LANGCHAIN (OpenAI or Vertex AI + Pydantic)
 from pydantic import BaseModel, Field
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_openai import ChatOpenAI
-# Or on GCP: from langchain_google_vertexai import ChatVertexAI
 
 class ReviewExtraction(BaseModel):
-    gift: bool = Field(
-        description="Was the item purchased as a gift for someone else? True if yes, False if not or unknown."
-    )
-    delivery_days: int = Field(
-        description="How many days did it take for the product to arrive? Output -1 if not found."
-    )
-    price_value: list[str] = Field(
-        description="Extract any sentences about the value or price."
-    )
+    gift: bool = Field(description="Was the item purchased as a gift for someone else? True if yes, False if not or unknown.")
+    delivery_days: int = Field(description="How many days did it take for the product to arrive? Output -1 if not found.")
+    price_value: list[str] = Field(description="Extract any sentences about the value or price.")
 
 prompt = ChatPromptTemplate.from_messages([
     ("system", "Extract the requested product review details accurately."),
@@ -114,16 +103,48 @@ prompt = ChatPromptTemplate.from_messages([
 ])
 
 chat = ChatOpenAI(model="gpt-4o-mini", temperature=0.0)
-structured_llm = chat.with_structured_output(ReviewExtraction)
+chain = prompt | chat.with_structured_output(ReviewExtraction)
 
-chain = prompt | structured_llm
 result = chain.invoke({"text": customer_review})
+print(result.gift, result.delivery_days, result.price_value)  # True 2 [...]
+```
 
-print(type(result))         # <class 'ReviewExtraction'> (validated Pydantic model)
-print(result.gift)          # True  (guaranteed bool)
-print(result.delivery_days) # 2     (guaranteed int)
-print(result.price_value)   # ["It's slightly more expensive than the other leaf blowers out there, but I think it's worth it for the extra features."]
-print(result.model_dump())  # Convert to clean Python dict if needed
+### B. Our Custom Teaching Example: Cloud Incident Triage Extractor (GCP Vertex AI → BigQuery/SQL Ready)
+When inserting AI extractions into **BigQuery** or **PostgreSQL**, strict enums (`Literal`) and validated types prevent database write failures:
+
+```python
+# OUR CUSTOM EXAMPLE: Incident Triage Extractor on GCP Vertex AI (Gemini)
+from typing import Literal
+from pydantic import BaseModel, Field
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_google_vertexai import ChatVertexAI
+
+class IncidentTriage(BaseModel):
+    severity: Literal["P1", "P2", "P3"] = Field(description="P1=outage, P2=degraded, P3=minor")
+    gcp_service: Literal["cloud_run", "vertex_ai", "bigquery", "iam", "other"]
+    needs_pagerduty: bool = Field(description="True only for P1 production outages")
+    summary: str = Field(description="One-sentence engineering summary")
+
+triage_prompt = ChatPromptTemplate.from_messages([
+    ("system", "You are an SRE triage assistant. Extract structured incident metadata."),
+    ("human", "Alert log:\n{alert_text}"),
+])
+
+gemini = ChatVertexAI(model="gemini-2.5-flash", temperature=0.0)
+triage_chain = triage_prompt | gemini.with_structured_output(IncidentTriage)
+
+incident = triage_chain.invoke({
+    "alert_text": "Cloud Run service 'rag-api' returning HTTP 503 for 100% of users in us-central1 since 09:15 UTC."
+})
+
+print(incident.model_dump())
+# {
+#   'severity': 'P1',
+#   'gcp_service': 'cloud_run',
+#   'needs_pagerduty': True,
+#   'summary': "Cloud Run service 'rag-api' in us-central1 is experiencing a complete 503 outage since 09:15 UTC."
+# }
+# Ready to insert directly into BigQuery / PostgreSQL with zero parsing errors!
 ```
 
 ---
@@ -134,5 +155,5 @@ print(result.model_dump())  # Convert to clean Python dict if needed
 |---|---|---|
 | **Mechanism** | Prompt-injected text rules (`format_instructions`) | Native model JSON Schema / Tool Calling |
 | **Schema Definition** | `ResponseSchema` + `StructuredOutputParser` | **Pydantic `BaseModel`** + `.with_structured_output()` |
-| **Type Safety** | Weak (`delivery_days` often parsed as `"2"` string) | **Strict** (`bool`, `int`, `list[str]`, nested models, `Literal` enums) |
+| **Type Safety** | Weak (`delivery_days` often parsed as `"2"` string) | **Strict** (`bool`, `int`, `list[str]`, `Literal` enums, nested models) |
 | **Boilerplate** | Duplicate descriptions in prompt & schema | Single source of truth in Pydantic class |
