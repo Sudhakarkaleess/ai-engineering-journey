@@ -1,59 +1,99 @@
-# Module 2: Models
+# Module 2: Models (Legacy → Course → Modern)
 
 [← Previous: Introduction](./01-introduction.md) | [Index](./README.md) | [Next: Prompts →](./03-prompts.md)
 
 ---
 
-## The Legacy Issue: Vendor-Specific SDKs & Response Shapes
-Without LangChain, every LLM provider exposes a completely different client, method name, and response structure:
+## 1. The Legacy Issue: Direct Raw API Calls (Course Part 1)
+In the course notebook, Andrew Ng first shows calling OpenAI directly using the legacy `openai` v0.x SDK:
 
 ```python
-# Legacy / Raw OpenAI SDK
-from openai import OpenAI
-client = OpenAI()
-resp = client.chat.completions.create(
-    model="gpt-4o-mini",
-    messages=[{"role": "user", "content": "Explain API in one sentence."}]
-)
-text = resp.choices[0].message.content  # OpenAI-specific path
+# LEGACY (Pre-LangChain & OpenAI SDK v0.x — now deprecated)
+import os
+import openai
+from dotenv import load_dotenv, find_dotenv
 
-# Legacy / Raw Google GenAI SDK (completely different API & response path!)
-from google import genai
-client = genai.Client()
-resp = client.models.generate_content(
-    model="gemini-2.5-flash",
-    contents="Explain API in one sentence."
-)
-text = resp.text  # Google-specific path
+_ = load_dotenv(find_dotenv())
+openai.api_key = os.environ["OPENAI_API_KEY"]
+
+llm_model = "gpt-3.5-turbo"
+
+def get_completion(prompt, model=llm_model):
+    messages = [{"role": "user", "content": prompt}]
+    response = openai.ChatCompletion.create(
+        model=model,
+        messages=messages,
+        temperature=0,
+    )
+    return response.choices[0].message["content"]
+
+get_completion("What is 1+1?")
 ```
 
-**Problem:** If your app is built directly on OpenAI's SDK and you later want to move to Google Vertex AI Gemini (for cost, latency, or GCP enterprise privacy), you have to rewrite every model call and response extractor.
+### What Was Wrong With This Approach?
+1. **Breaking SDK changes:** `openai.ChatCompletion.create` was removed in `openai>=1.0` (replaced by `OpenAI().chat.completions.create(...)`).
+2. **Vendor lock-in:** Google's `google-genai` SDK uses `client.models.generate_content(...).text`, while Anthropic uses `client.messages.create(...).content[0].text`. Switching providers meant rewriting every helper function.
+3. **No standard streaming/batch/retry interface** across providers.
 
 ---
 
-## How LangChain Addresses It: Unified `ChatModel` Interface
-LangChain wraps every provider behind the **same `ChatModel` interface**. You always call `.invoke()` and always read `response.content`:
+## 2. Classic LangChain (2023 Course Style)
+The course introduces `ChatOpenAI` to abstract the model behind a clean object:
 
 ```python
+# CLASSIC LANGCHAIN (Course Notebook — deprecated import & __call__)
+from langchain.chat_models import ChatOpenAI
+
+# Use temperature=0.0 for deterministic, repeatable outputs
+chat = ChatOpenAI(temperature=0.0, model="gpt-3.5-turbo")
+
+# Classic invocation used __call__ directly:
+# response = chat(messages)
+```
+
+---
+
+## 3. Modern Production LangChain (Current Standard)
+Today, model integrations live in dedicated provider packages (`langchain-openai`, `langchain-google-vertexai`), models are newer/cheaper/faster (`gpt-4o-mini`, `gemini-2.5-flash`), and **`.invoke()`** replaces calling `chat(...)` directly:
+
+```python
+# MODERN LANGCHAIN — OpenAI
 from langchain_openai import ChatOpenAI
+
+chat = ChatOpenAI(model="gpt-4o-mini", temperature=0.0, max_tokens=500)
+response = chat.invoke("What is 1+1?")
+print(response.content)
+```
+
+```python
+# MODERN LANGCHAIN — Google Cloud Vertex AI (1-line swap!)
 from langchain_google_vertexai import ChatVertexAI
 
-# Swap providers in 1 line — the rest of your app stays identical
-chat = ChatOpenAI(model="gpt-4o-mini", temperature=0.0)
-# chat = ChatVertexAI(model="gemini-2.5-flash", temperature=0.0)
+chat = ChatVertexAI(model="gemini-2.5-flash", temperature=0.0, max_tokens=500)
+response = chat.invoke("What is 1+1?")
+print(response.content)
+```
 
-response = chat.invoke("Explain what an API is in one sentence.")
-print(response.content)  # Always .content regardless of provider
+```python
+# MODERN UNIVERSAL INITIALIZER (init_chat_model — provider-agnostic!)
+from langchain.chat_models import init_chat_model
+
+# Switch provider via config/env without changing imports
+chat = init_chat_model("gemini-2.5-flash", model_provider="google_vertexai", temperature=0.0)
+response = chat.invoke("What is 1+1?")
+print(response.content)
 ```
 
 ---
 
-## Key Model Parameters
+## Key Parameters & Evolution Summary
 
-| Parameter | Meaning | Recommended Setting |
+| What Changed | Classic Course (2023) | Modern Production (Current) |
 |---|---|---|
-| `model` | Which model to call (e.g., `gpt-4o-mini`, `gemini-2.5-flash`) | Fast/cheap model for dev & iteration |
-| `temperature` | Controls randomness (`0.0` = deterministic, `1.0` = creative) | `0.0` for extraction/JSON/factual tasks; `0.7` for creative writing |
-| `max_tokens` | Caps the length of the generated response | Always set in production to prevent cost spikes |
+| **Import** | `from langchain.chat_models import ChatOpenAI` | `from langchain_openai import ChatOpenAI` or `init_chat_model(...)` |
+| **Model name** | `gpt-3.5-turbo` / `gpt-3.5-turbo-0301` | `gpt-4o-mini`, `gemini-2.5-flash`, `claude-sonnet-4` |
+| **Calling the model** | `chat(messages)` | `chat.invoke(messages)` / `chat.stream(...)` / `await chat.ainvoke(...)` |
+| **GCP integration** | Required OpenAI API key | `ChatVertexAI` uses IAM Service Accounts (no static API keys!) |
 
-> **Course vs. Modern LangChain Note:** In the original Coursera videos, you may see `from langchain.chat_models import ChatOpenAI`. In modern LangChain, provider integrations live in dedicated packages (`langchain-openai`, `langchain-google-vertexai`) and use `.invoke()`.
+- **`temperature=0.0`**: Best for extraction, routing, classification, and JSON outputs.
+- **`temperature=0.7–0.9`**: Used when you want creative naming, brainstorming, or varied copy.

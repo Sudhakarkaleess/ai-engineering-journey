@@ -1,29 +1,31 @@
 # LangChain for LLM Application Development (DeepLearning.AI / Coursera)
 
-Modular study notes from the DeepLearning.AI **LangChain for LLM Application Development** course. Each module covers the **legacy issue (before LangChain)**, **how LangChain addresses it**, and **modern production equivalents**.
+Complete **360° study notes** from the DeepLearning.AI **LangChain for LLM Application Development** course — covering **every course notebook example**, the **legacy problem before LangChain**, and the **modern production equivalent (LCEL, Pydantic, LangGraph, Vertex AI)**.
 
 ## Course Modules & Progress
 
 | # | Module | Status | Notes |
 |---|---|---|---|
-| 1 | Introduction | ✅ Completed | [01-introduction.md](./01-introduction.md) |
+| 1 | Introduction (360° Evolution) | ✅ Completed | [01-introduction.md](./01-introduction.md) |
 | 2 | Models | ✅ Completed | [02-models.md](./02-models.md) |
 | 3 | Prompts | ✅ Completed | [03-prompts.md](./03-prompts.md) |
 | 4 | Output Parsers | ✅ Completed | [04-output-parsers.md](./04-output-parsers.md) |
 | 5 | Memory | ✅ Completed | [05-memory.md](./05-memory.md) |
-| 6 | Chains | ⬜ Upcoming | `06-chains.md` |
+| 6 | Chains | ✅ Completed | [06-chains.md](./06-chains.md) |
 | 7 | Q&A over Documents (RAG) | ⬜ Upcoming | `07-qa-over-documents.md` |
 | 8 | Evaluation | ⬜ Upcoming | `08-evaluation.md` |
 | 9 | Agents | ⬜ Upcoming | `09-agents.md` |
 
 ---
 
-## Quick Comparison: Legacy vs. LangChain (Modules 1–5)
+## 360° Evolution Cheat Sheet (Before → 2023 Course → Modern Production)
 
-| Area | Legacy Problem | LangChain Solution |
-|---|---|---|
-| **Models** | Different SDKs & response paths per vendor | Unified `ChatModel` (`.invoke()` → `.content`), 1-line model swap |
-| **Prompts** | Messy f-strings mixing instructions & data | Reusable `ChatPromptTemplate` with explicit `system`/`human` roles |
-| **Outputs** | Conversational text & markdown break `json.loads()` | Output Parsers / Pydantic `.with_structured_output()` for validated objects |
-| **Memory** | Stateless LLMs & unbounded manual message lists | Window/Token/Summary memory (and LangGraph Checkpointers in production) |
-| **Glue Code** | Manual boilerplate tying steps together | Clean LCEL pipelines (`prompt \| model \| parser`) |
+| Module | Legacy (Pre-LangChain) | Classic Course (2023) | Modern Production (Current) |
+|---|---|---|---|
+| **Models** | `openai.ChatCompletion.create(...)` | `ChatOpenAI(...)` + `chat(msgs)` | `langchain-openai` / `langchain-google-vertexai` / `init_chat_model` + `.invoke()` |
+| **Prompts** | Raw Python f-strings | `ChatPromptTemplate.from_template()` | `ChatPromptTemplate.from_messages([("system", ...), ("human", ...)])` |
+| **Parsers** | Fragile `json.loads()` on strings | `ResponseSchema` + `StructuredOutputParser` | **Pydantic `BaseModel`** + `.with_structured_output()` |
+| **Memory** | Manual `messages = []` list | `ConversationChain` + `Conversation*Memory` | **LangGraph Checkpointers** (`InMemorySaver`/`PostgresSaver`) + `trim_messages` |
+| **Single Chain** | Manual function calls | `LLMChain(llm, prompt).run()` | **LCEL:** `(prompt \| llm \| StrOutputParser()).invoke(...)` |
+| **Sequential** | Nested calls / dict passing | `SimpleSequentialChain` / `SequentialChain` | `{"key": c1} \| c2` & `RunnablePassthrough.assign(...)` |
+| **Routing** | `if/elif` or prompt JSON hacks | `MultiPromptChain` + `LLMRouterChain` | Pydantic `Literal` + `.with_structured_output()` / **LangGraph conditional edges** |
