@@ -49,6 +49,15 @@ chain = prompt | llm | StrOutputParser()
 print(chain.invoke({"product": "Queen Size Sheet Set"}))
 ```
 
+**Sample Execution Flow & Output:**
+```text
+Step 1 [prompt]          -> "What is the best name to describe a company that makes Queen Size Sheet Set?"
+Step 2 [llm]             -> AIMessage(content="Royal Rest Linens")
+Step 3 [StrOutputParser] -> "Royal Rest Linens"
+
+Royal Rest Linens
+```
+
 ---
 
 ## 2. `SimpleSequentialChain` (1 Input → 1 Output per Step)
@@ -90,6 +99,14 @@ chain_two = (
 
 overall_simple_chain = {"company_name": chain_one} | chain_two
 print(overall_simple_chain.invoke({"product": "Queen Size Sheet Set"}))
+```
+
+**Sample Execution Flow & Output:**
+```text
+Step 1 [chain_one] -> Input: {"product": "Queen Size Sheet Set"} -> Output: "Royal Rest Linens"
+Step 2 [mapping]   -> Passes {"company_name": "Royal Rest Linens"} into chain_two
+Step 3 [chain_two] -> Output:
+"Royal Rest Linens crafts ultra-soft, breathable queen-size sheet sets designed to deliver luxurious, hotel-quality comfort every single night."
 ```
 
 ---
@@ -157,6 +174,26 @@ overall_chain = (
     | RunnablePassthrough.assign(followup_message=followup_chain)
 )
 result = overall_chain.invoke({"Review": df.Review[5]})
+print(result)
+```
+
+**Sample Execution Flow & Output (4-Step Multi-Output Pipeline):**
+```text
+Input: {"Review": "Je trouve le goût médiocre. La mousse ne tient pas, c'est bizarre..."}
+
+Step 1 [PARALLEL] -> translate_chain produces 'English_Review'
+                  -> language_chain  produces 'language' ("French")
+Step 2 [summary]  -> summary_chain   reads 'English_Review' -> produces 'summary'
+Step 3 [followup] -> followup_chain  reads 'summary' + 'language' -> produces 'followup_message'
+
+Output Dict:
+{
+  'Review': "Je trouve le goût médiocre...",
+  'English_Review': "I find the taste mediocre. The foam doesn't hold, it's weird...",
+  'language': 'French',
+  'summary': 'The customer is dissatisfied with the mediocre taste and poor foam consistency.',
+  'followup_message': "Bonjour, nous sommes désolés d'apprendre que le goût et la mousse ne vous ont pas satisfait..."
+}
 ```
 
 ### C. Our Custom Teaching Example: Job Description Analyzer (GCP Vertex AI Gemini)
@@ -195,6 +232,22 @@ out = career_pipeline.invoke({
     "job_description": "Hiring Mid-level AI Engineer skilled in Python, LangGraph, RAG, SQL, and GCP Vertex AI / Cloud Run."
 })
 print(out["level"], "\n", out["skills"], "\n", out["project_idea"])
+```
+
+**Sample Execution Flow & Output (Vertex AI Parallel LCEL):**
+```text
+Step 1 [PARALLEL] -> skills_chain + level_chain execute concurrently on Gemini 2.5 Flash
+Step 2 [project]  -> project_chain receives BOTH 'level' and 'skills'
+
+level:
+Mid
+
+skills:
+1. Python  2. LangGraph  3. RAG  4. SQL  5. GCP (Vertex AI & Cloud Run)
+
+project_idea:
+Build an end-to-end Enterprise Document Q&A Agent on Google Cloud Run using Vertex AI Gemini,
+LangGraph for stateful tool routing, and Cloud SQL (pgvector) for SQL + vector hybrid search.
 ```
 
 ---
@@ -271,6 +324,24 @@ engineering_router = (
 print(engineering_router.invoke({"input": "How do I grant a Cloud Run app access to Vertex AI?"}))  # -> gcp_iam
 print(engineering_router.invoke({"input": "How do I deduplicate rows using ROW_NUMBER() in SQL?"})) # -> sql_bigquery
 print(engineering_router.invoke({"input": "Why is the sky blue?"}))                                 # -> default
+```
+
+**Sample Execution Flow & Output (Type-Safe Router Dispatch):**
+```text
+# Query 1: "How do I grant a Cloud Run app access to Vertex AI?"
+Step 1 [router]   -> RouteDecision(destination='gcp_iam')
+Step 2 [dispatch] -> Invokes specialist_chains['gcp_iam']
+Output: "Create a dedicated IAM Service Account, assign it the 'Vertex AI User' (roles/aiplatform.user) role, and attach it to your Cloud Run service via --service-account."
+
+# Query 2: "How do I deduplicate rows using ROW_NUMBER() in SQL?"
+Step 1 [router]   -> RouteDecision(destination='sql_bigquery')
+Step 2 [dispatch] -> Invokes specialist_chains['sql_bigquery']
+Output: "SELECT * FROM (SELECT *, ROW_NUMBER() OVER(PARTITION BY id ORDER BY updated_at DESC) AS rn FROM my_table) WHERE rn = 1;"
+
+# Query 3: "Why is the sky blue?"
+Step 1 [router]   -> RouteDecision(destination='default')
+Step 2 [dispatch] -> Invokes specialist_chains['default']
+Output: "Sunlight scatters off gases in Earth's atmosphere (Rayleigh scattering), and shorter blue wavelengths scatter much more strongly than red wavelengths."
 ```
 
 > **In LangGraph:** For complex multi-step routing with loops or tool calls, replace `RunnableLambda` with **`graph.add_conditional_edges("router", route_fn, {...})`**.

@@ -28,6 +28,23 @@ type(response.content)        # <class 'str'> (NOT dict!)
 response.content.get("gift")  # AttributeError: 'str' object has no attribute 'get'
 ```
 
+**Sample Execution Output (Why Raw Text Fails):**
+```text
+# response.content looks like JSON, but it's just a string:
+```json
+{
+  "gift": true,
+  "delivery_days": 2,
+  "price_value": ["It's slightly more expensive than the other leaf blowers out there, but I think it's worth it for the extra features."]
+}
+```
+
+# Calling response.content.get("gift") crashes:
+Traceback (most recent call last):
+  File "<stdin>", line 1, in <module>
+AttributeError: 'str' object has no attribute 'get'
+```
+
 **Why raw `json.loads()` also fails in production:**
 - Extra commentary (`"Sure! Here is the JSON:"`) or markdown fences crash `json.loads()`.
 - Wrong data types (`"two days"` string instead of `2` int; string instead of `list[str]`).
@@ -81,6 +98,21 @@ print(type(output_dict))                 # <class 'dict'>
 print(output_dict.get("delivery_days"))  # '2' (often still a string, not validated as int!)
 ```
 
+**Sample Execution Flow & Output:**
+```text
+Step 1 [get_format_instructions()] -> Generates JSON schema instructions injected into prompt
+Step 2 [chat(messages)]            -> Returns markdown-fenced JSON string
+Step 3 [output_parser.parse(...)]  -> Strips ```json fences and parses into Python dict
+
+<class 'dict'>
+{
+  'gift': True,
+  'delivery_days': '2',
+  'price_value': "It's slightly more expensive than the other leaf blowers out there, but I think it's worth it for the extra features."
+}
+'2'   # Notice: parsed as str '2', not int 2!
+```
+
 ---
 
 ## 3. Modern Production LangChain: Pydantic + `.with_structured_output()`
@@ -106,7 +138,22 @@ chat = ChatOpenAI(model="gpt-4o-mini", temperature=0.0)
 chain = prompt | chat.with_structured_output(ReviewExtraction)
 
 result = chain.invoke({"text": customer_review})
-print(result.gift, result.delivery_days, result.price_value)  # True 2 [...]
+print("Result:", result)
+print("Types:", type(result.gift), type(result.delivery_days), type(result.price_value))
+```
+
+**Sample Execution Flow & Output:**
+```text
+Step 1 [prompt]         -> Formats SystemMessage + HumanMessage(customer_review)
+Step 2 [structured_llm] -> Enforces ReviewExtraction JSON schema natively on the model
+Step 3 [Pydantic]       -> Validates & coerces into ReviewExtraction instance
+
+Result: ReviewExtraction(
+    gift=True,
+    delivery_days=2,
+    price_value=["It's slightly more expensive than the other leaf blowers out there, but I think it's worth it for the extra features."]
+)
+Types: <class 'bool'> <class 'int'> <class 'list'>
 ```
 
 ### B. Our Custom Teaching Example: Cloud Incident Triage Extractor (GCP Vertex AI → BigQuery/SQL Ready)
@@ -138,13 +185,20 @@ incident = triage_chain.invoke({
 })
 
 print(incident.model_dump())
-# {
-#   'severity': 'P1',
-#   'gcp_service': 'cloud_run',
-#   'needs_pagerduty': True,
-#   'summary': "Cloud Run service 'rag-api' in us-central1 is experiencing a complete 503 outage since 09:15 UTC."
-# }
-# Ready to insert directly into BigQuery / PostgreSQL with zero parsing errors!
+```
+
+**Sample Execution Flow & Output:**
+```text
+Step 1 [triage_prompt] -> Formats SRE system prompt + alert log
+Step 2 [Vertex AI]     -> Gemini 2.5 Flash returns schema-constrained JSON matching IncidentTriage
+Step 3 [model_dump()]  -> Converts validated Pydantic object to a clean dict for BigQuery/SQL insert
+
+{
+  'severity': 'P1',
+  'gcp_service': 'cloud_run',
+  'needs_pagerduty': True,
+  'summary': "Cloud Run service 'rag-api' in us-central1 is experiencing a complete 503 outage since 09:15 UTC."
+}
 ```
 
 ---

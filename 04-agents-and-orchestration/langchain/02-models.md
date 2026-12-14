@@ -29,7 +29,12 @@ def get_completion(prompt, model=llm_model):
     )
     return response.choices[0].message["content"]
 
-get_completion("What is 1+1?")
+print(get_completion("What is 1+1?"))
+```
+
+**Sample Execution Output:**
+```text
+1+1 equals 2.
 ```
 
 ### B. Our Custom Example: Why Multi-Provider Raw SDKs Hurt
@@ -53,6 +58,15 @@ g_resp = g_client.models.generate_content(
     contents="What is a SQL window function?",
 )
 print(g_resp.text)  # Google-specific path
+```
+
+**Sample Execution Output (Both SDKs, Two Different Access Paths):**
+```text
+# OpenAI (oa_resp.choices[0].message.content):
+A SQL window function performs a calculation across a set of table rows related to the current row without collapsing them into a single summary row.
+
+# Google GenAI (g_resp.text):
+A SQL window function computes values across a set of rows related to the current row (a "window") while keeping individual rows intact.
 ```
 
 **Problem:** Switching providers or running A/B tests between OpenAI and Vertex AI Gemini forces you to rewrite every API call and response extractor.
@@ -94,7 +108,14 @@ from langchain.chat_models import init_chat_model
 chat = init_chat_model("gemini-2.5-flash", model_provider="google_vertexai", temperature=0.0)
 
 response = chat.invoke("What is 1+1?")
+print(type(response))
 print(response.content)  # Always .content regardless of provider!
+```
+
+**Sample Execution Output:**
+```text
+<class 'langchain_core.messages.ai.AIMessage'>
+1 + 1 = 2.
 ```
 
 ### Our Custom Teaching Example: Streaming & Batching (Data Engineering Q&A)
@@ -118,6 +139,24 @@ questions = [
 answers = llm.batch(questions)
 for q, a in zip(questions, answers):
     print(f"\nQ: {q}\nA: {a.content}")
+```
+
+**Sample Execution Output (Streaming + Parallel Batch):**
+```text
+# 1. Streamed output (tokens print incrementally as generated):
+- Partitioning divides a table into segments (e.g., by date) to reduce scanned bytes and lower query cost.
+- Clustering sorts data within each partition by up to 4 columns for faster filtering and aggregation.
+- Best practice: Partition by date/timestamp first, then cluster by high-cardinality filter columns like user_id.
+
+# 2. Batch output (all 3 questions executed concurrently):
+Q: What does GROUP BY do in SQL?
+A: GROUP BY groups rows with the same values in specified columns so aggregate functions (COUNT, SUM, AVG) can summarize each group.
+
+Q: What is the difference between INNER JOIN and LEFT JOIN?
+A: INNER JOIN returns only matching rows from both tables; LEFT JOIN returns all rows from the left table plus matched rows (or NULLs) from the right table.
+
+Q: What is pgvector used for?
+A: pgvector is a PostgreSQL extension for storing vector embeddings and running similarity search for RAG and AI apps.
 ```
 
 ---

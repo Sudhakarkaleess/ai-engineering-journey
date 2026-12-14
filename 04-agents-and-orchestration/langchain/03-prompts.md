@@ -29,6 +29,12 @@ text: ```{customer_email}```
 """
 
 response = get_completion(prompt)
+print(response)
+```
+
+**Sample Execution Output:**
+```text
+I am very upset that my blender lid came off and splattered smoothie all over my kitchen walls. To make matters worse, the warranty does not cover the cost of cleaning up my kitchen. Could you please help me with this right away?
 ```
 
 ### Problems With Raw f-strings
@@ -75,6 +81,18 @@ service_response = chat(service_messages)
 print(service_response.content)
 ```
 
+**Sample Execution Output (Both Uses of the Same Template):**
+```text
+# prompt_template.messages[0].prompt.input_variables:
+['style', 'text']
+
+# customer_response.content (Pirate -> Calm American English):
+I'm really frustrated that my blender lid came off and splattered smoothie across my kitchen walls. Additionally, the warranty doesn't cover kitchen cleanup costs. I would really appreciate your help right away.
+
+# service_response.content (Rude Reply -> Polite Pirate):
+Ahoy there, valued matey! I be terribly sorry to inform ye that our warranty does not cover cleanin' expenses for yer galley, as the mishap occurred from startin' the blender without securin' the lid first. Fair winds to ye, and please let us know if we can assist ye in any other way!
+```
+
 ---
 
 ## 3. Modern Production LangChain (LCEL + Explicit System/Human Roles)
@@ -103,6 +121,19 @@ print(translator_chain.invoke({
     "style": "a polite tone that speaks in English Pirate",
     "text": service_reply,
 }))
+```
+
+**Sample Execution Flow & Output:**
+```text
+Step 1 [prompt]          -> Builds [SystemMessage("Translate..."), HumanMessage(customer_email)]
+Step 2 [chat]            -> Returns AIMessage(content="...")
+Step 3 [StrOutputParser] -> Extracts plain string from AIMessage.content
+
+# Output 1:
+I'm very frustrated that my blender lid flew off and splattered smoothie on my kitchen walls, and the warranty doesn't cover cleanup. Could you please help me right away?
+
+# Output 2:
+Ahoy, kind customer! Sadly, the warranty doesn't cover kitchen cleanup since the blender was started without its lid secured. Wishing ye smoother sailing ahead!
 ```
 
 ### B. Our Custom Teaching Example: SQL Query Optimizer on GCP Vertex AI
@@ -138,6 +169,27 @@ print(sql_optimizer.invoke({
     "dialect": "PostgreSQL",
     "sql_query": "SELECT * FROM users WHERE LOWER(email) = 'test@example.com'",
 }))
+```
+
+**Sample Execution Output:**
+```text
+# BigQuery Output:
+```sql
+SELECT order_id, customer_id, total_amount, created_at
+FROM `my_proj.sales.orders`
+WHERE created_at >= '2026-01-01' AND created_at < '2027-01-01'
+```
+- Replaced `SELECT *` with explicit columns to reduce scanned bytes and BigQuery query cost.
+- Replaced `EXTRACT(YEAR FROM created_at) = 2026` with a range filter so BigQuery can prune date partitions.
+
+# PostgreSQL Output:
+```sql
+SELECT id, email, name
+FROM users
+WHERE email = 'test@example.com' -- paired with CITEXT or a functional index on LOWER(email)
+```
+- Avoids wrapping an indexed column in `LOWER()`, which prevents standard B-tree index usage (causing a full sequential scan).
+- Selects only required columns instead of `SELECT *`.
 ```
 
 ---

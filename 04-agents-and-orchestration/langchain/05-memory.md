@@ -51,6 +51,24 @@ memory.save_context({"input": "Not much, just hanging"}, {"output": "Cool"})
 print(memory.load_memory_variables({}))
 ```
 
+**Sample Execution Output:**
+```text
+# Turn 1 -> "Hello Andrew! It's nice to meet you. How can I help you today?"
+# Turn 2 -> "1+1 is 2."
+# Turn 3 -> "Your name is Andrew."
+
+# print(memory.buffer):
+Human: Hi, my name is Andrew
+AI: Hello Andrew! It's nice to meet you. How can I help you today?
+Human: What is 1+1?
+AI: 1+1 is 2.
+Human: What is my name?
+AI: Your name is Andrew.
+
+# After manual save_context() calls -> memory.load_memory_variables({}):
+{'history': "Human: Hi\nAI: What's up\nHuman: Not much, just hanging\nAI: Cool"}
+```
+
 ### B. `ConversationBufferWindowMemory` (Sliding Window of Last `k` Turns)
 ```python
 # CLASSIC LANGCHAIN (Course Notebook)
@@ -69,6 +87,18 @@ conversation.predict(input="What is 1+1?")
 conversation.predict(input="What is my name?")  # FORGETS "Andrew" because k=1 only kept "1+1"!
 ```
 
+**Sample Execution Output (`k=1` Sliding Window):**
+```text
+# Manual save_context with k=1 -> memory.load_memory_variables({}):
+{'history': 'Human: Not much, just hanging\nAI: Cool'}   # "Hi / What's up" was dropped!
+
+# ConversationChain with k=1:
+# Turn 1 ("Hi, my name is Andrew") -> "Hello Andrew! Nice to meet you."
+# Turn 2 ("What is 1+1?")          -> "1+1 is 2."
+# Turn 3 ("What is my name?")      -> "I'm sorry, I don't have access to that information."
+# (Why? Because k=1 only passed Turn 2 ["What is 1+1?" / "2"] into Turn 3!)
+```
+
 ### C. `ConversationTokenBufferMemory` (Strict Token Budget)
 ```python
 # CLASSIC LANGCHAIN (Course Notebook)
@@ -82,6 +112,12 @@ memory.save_context({"input": "Backpropagation is what?"}, {"output": "Beautiful
 memory.save_context({"input": "Chatbots are what?"}, {"output": "Charming!"})
 
 print(memory.load_memory_variables({}))  # Drops oldest turns to stay <= 50 tokens
+```
+
+**Sample Execution Output (`max_token_limit=50`):**
+```text
+# Oldest turn ("AI is what?! / Amazing!") was evicted to stay within 50 tokens:
+{'history': 'AI: Beautiful!\nHuman: Chatbots are what?\nAI: Charming!'}
 ```
 
 ### D. `ConversationSummaryBufferMemory` (Recent Verbatim + Summarized Older Turns)
@@ -108,6 +144,22 @@ conversation = ConversationChain(llm=llm, memory=memory, verbose=True)
 conversation.predict(input="What would be a good demo to show?")
 # -> Uses the summarized schedule to recommend an LLM/LangChain demo for the Italian restaurant lunch!
 print(memory.load_memory_variables({}))
+```
+
+**Sample Execution Output (`max_token_limit=100` with Auto-Summarization):**
+```text
+# Before Turn 4 -> memory.load_memory_variables({}):
+{
+  'history': 'System: The human and AI exchange greetings. The human asks about the schedule for the day. '
+             'The AI informs the human of an 8am product team meeting needing a PowerPoint, '
+             '9am-12pm work on the LangChain project, and a Noon lunch at an Italian restaurant with a customer '
+             'interested in AI, reminding them to bring a laptop for the latest LLM demo.'
+}
+
+# Turn 4 ("What would be a good demo to show?"):
+"A live LangChain demo showing how LLMs can automate document Q&A or customer support workflows would be ideal for your lunch meeting with the customer."
+
+# After Turn 4 -> memory.load_memory_variables({}) automatically incorporates the new turn into the running summary!
 ```
 
 ---
@@ -162,8 +214,17 @@ app.invoke({"messages": [("human", "Hi, I'm Priya and I'm writing BigQuery SQL p
 res1 = app.invoke({"messages": [("human", "What am I working on?")]}, sudhakar_cfg)
 res2 = app.invoke({"messages": [("human", "What am I working on?")]}, priya_cfg)
 
-print("Sudhakar:", res1["messages"][-1].content)  # "...deploying RAG on Cloud Run."
-print("Priya:", res2["messages"][-1].content)     # "...writing BigQuery SQL pipelines."
+print("Sudhakar:", res1["messages"][-1].content)
+print("Priya:", res2["messages"][-1].content)
+```
+
+**Sample Execution Flow & Output (Multi-User Isolation):**
+```text
+Thread [user-sudhakar-01] -> Checkpointer loads ONLY Sudhakar's history -> trimmer caps to <= 200 tokens -> Gemini responds
+Thread [user-priya-01]    -> Checkpointer loads ONLY Priya's history    -> trimmer caps to <= 200 tokens -> Gemini responds
+
+Sudhakar: You mentioned you are deploying a RAG application on Google Cloud Run.
+Priya:    You mentioned you are writing BigQuery SQL pipelines.
 ```
 
 ---

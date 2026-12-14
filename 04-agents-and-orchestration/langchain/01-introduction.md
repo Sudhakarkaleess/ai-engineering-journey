@@ -36,6 +36,23 @@ def classify_ticket(ticket_text: str) -> dict:
 
     # 3. Fragile parsing: crashes if the LLM wraps JSON in ```json ... ``` or adds commentary!
     return json.loads(raw_text)
+
+classify_ticket("Our production Cloud Run API is returning 500 errors!")
+```
+
+**Sample Execution Output (Legacy Failure):**
+```text
+# What the LLM actually returned as raw_text:
+Sure! Here is the classification:
+```json
+{"category": "technical", "priority": "P1"}
+```
+
+# Result of json.loads(raw_text):
+Traceback (most recent call last):
+  File "app.py", line 18, in classify_ticket
+    return json.loads(raw_text)
+json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
 ```
 
 **Problems with the legacy approach:**
@@ -72,7 +89,20 @@ model = ChatVertexAI(model="gemini-2.5-flash", temperature=0.0)
 chain = prompt | model.with_structured_output(TicketClassification)
 
 result = chain.invoke({"ticket": "Our production Cloud Run API is returning 500 errors!"})
-print(result.category, result.priority)  # technical P1 (guaranteed valid types!)
+print("Object:", result)
+print("Category:", result.category)
+print("Priority:", result.priority)
+```
+
+**Sample Execution Flow & Output:**
+```text
+Step 1 [prompt] -> Formats SystemMessage + HumanMessage("Our production Cloud Run API is returning 500 errors!")
+Step 2 [model]  -> Vertex AI Gemini 2.5 Flash returns schema-locked JSON matching TicketClassification
+Step 3 [parser] -> Pydantic validates & returns TicketClassification instance
+
+Object:   category='technical' priority='P1'
+Category: technical
+Priority: P1
 ```
 
 ---
