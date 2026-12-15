@@ -23,6 +23,12 @@ print(type(tool))
 print(tool.name)
 ```
 
+**Sample Execution Output (Assumed):**
+```text
+<class 'langchain_community.tools.tavily_search.tool.TavilySearchResults'>
+tavily_search_results_json
+```
+
 > If you are not familiar with python typing annotation, you can refer to the [python documents](https://docs.python.org/3/library/typing.html).
 
 
@@ -98,10 +104,34 @@ from IPython.display import Image
 Image(abot.graph.get_graph().draw_png())
 ```
 
+**Sample Output (Rendered Graph Structure):**
+```text
+      __start__
+          │
+          ▼
+     ┌─────────┐
+     │   llm   │◄──────────┐
+     └────┬────┘           │
+          │ exists_action  │
+     ┌────┴────┐           │
+   False      True         │
+     │         │           │
+     ▼         ▼           │
+  __end__   ┌────────┐     │
+            │ action │─────┘
+            └────────┘
+```
+
 
 ```python
 messages = [HumanMessage(content="What is the weather in sf?")]
 result = abot.graph.invoke({"messages": messages})
+```
+
+**Sample Execution Output (Case 1 — Single Tool Call):**
+```text
+Calling: {'name': 'tavily_search_results_json', 'args': {'query': 'current weather in San Francisco'}, 'id': 'call_sf_001'}
+Back to the model!
 ```
 
 
@@ -109,9 +139,26 @@ result = abot.graph.invoke({"messages": messages})
 result
 ```
 
+**Sample Execution Output (`result` state dict with all 4 messages):**
+```text
+{
+  'messages': [
+    HumanMessage(content='What is the weather in sf?'),
+    AIMessage(content='', tool_calls=[{'name': 'tavily_search_results_json', 'args': {'query': 'current weather in San Francisco'}, 'id': 'call_sf_001'}]),
+    ToolMessage(content="[{'url': 'https://www.weatherapi.com/', 'content': 'San Francisco: 61°F (16°C), Partly cloudy, Humidity 72%, Wind 11 mph W'}]", name='tavily_search_results_json', tool_call_id='call_sf_001'),
+    AIMessage(content='The current weather in San Francisco is 61°F (16°C) and partly cloudy, with 72% humidity and a 11 mph west wind.')
+  ]
+}
+```
+
 
 ```python
 result['messages'][-1].content
+```
+
+**Sample Execution Output (Case 1 Final Answer):**
+```text
+'The current weather in San Francisco is 61°F (16°C) and partly cloudy, with 72% humidity and a 11 mph west wind.'
 ```
 
 
@@ -120,9 +167,21 @@ messages = [HumanMessage(content="What is the weather in SF and LA?")]
 result = abot.graph.invoke({"messages": messages})
 ```
 
+**Sample Execution Output (Case 2 — Parallel Tool Calls in One Turn):**
+```text
+Calling: {'name': 'tavily_search_results_json', 'args': {'query': 'current weather in San Francisco'}, 'id': 'call_sf_002'}
+Calling: {'name': 'tavily_search_results_json', 'args': {'query': 'current weather in Los Angeles'}, 'id': 'call_la_002'}
+Back to the model!
+```
+
 
 ```python
 result['messages'][-1].content
+```
+
+**Sample Execution Output (Case 2 Final Answer):**
+```text
+'Currently, San Francisco is 61°F (16°C) and partly cloudy, while Los Angeles is warmer at 74°F (23°C) and sunny.'
 ```
 
 
@@ -139,7 +198,29 @@ abot = Agent(model, [tool], system=prompt)
 result = abot.graph.invoke({"messages": messages})
 ```
 
+**Sample Execution Output (Case 3 — Multi-Hop Sequential Agent Loop):**
+```text
+# Turn 1 (llm -> action): Find 2024 Super Bowl winner
+Calling: {'name': 'tavily_search_results_json', 'args': {'query': 'Who won the Super Bowl in 2024'}, 'id': 'call_sb_001'}
+Back to the model!
+
+# Turn 2 (llm -> action): Now that it knows "Kansas City Chiefs", look up headquarters state
+Calling: {'name': 'tavily_search_results_json', 'args': {'query': 'Kansas City Chiefs headquarters state'}, 'id': 'call_sb_002'}
+Back to the model!
+
+# Turn 3 (llm -> action): Now that it knows "Missouri", look up Missouri's GDP
+Calling: {'name': 'tavily_search_results_json', 'args': {'query': 'GDP of Missouri'}, 'id': 'call_sb_003'}
+Back to the model!
+```
+
 
 ```python
 print(result['messages'][-1].content)
+```
+
+**Sample Execution Output (Case 3 Final Answer):**
+```text
+1. **2024 Super Bowl Winner:** The Kansas City Chiefs won Super Bowl LVIII in February 2024 (defeating the San Francisco 49ers 25–22 in overtime).
+2. **Headquarters State:** The Kansas City Chiefs are headquartered in Kansas City, **Missouri**.
+3. **GDP of Missouri:** Missouri's GDP is approximately **$422 billion** (nominal annual GDP).
 ```
