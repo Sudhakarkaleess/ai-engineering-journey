@@ -265,6 +265,26 @@ abot(next_prompt)
 'Answer: The combined weight of a Border Collie and a Scottish Terrier is 57 lbs.'
 ```
 
+
+```python
+abot.messages
+```
+
+**Sample Execution Output (Full 9-Message History for Two-Dogs Demo):**
+```text
+[
+  {'role': 'system', 'content': 'You run in a loop of Thought, Action, PAUSE, Observation...'},
+  {'role': 'user', 'content': 'I have 2 dogs, a border collie and a scottish terrier. What is their combined weight'},
+  {'role': 'assistant', 'content': 'Thought: I need to find the average weight of a Border Collie and a Scottish Terrier, then add them together.\nAction: average_dog_weight: Border Collie\nPAUSE'},
+  {'role': 'user', 'content': 'Observation: a Border Collies average weight is 37 lbs'},
+  {'role': 'assistant', 'content': 'Thought: Now I need to find the average weight of a Scottish Terrier.\nAction: average_dog_weight: Scottish Terrier\nPAUSE'},
+  {'role': 'user', 'content': 'Observation: Scottish Terriers average 20 lbs'},
+  {'role': 'assistant', 'content': 'Thought: Now I have both weights (37 lbs and 20 lbs). I will use calculate to add them.\nAction: calculate: 37 + 20\nPAUSE'},
+  {'role': 'user', 'content': 'Observation: 57'},
+  {'role': 'assistant', 'content': 'Answer: The combined weight of a Border Collie and a Scottish Terrier is 57 lbs.'}
+]
+```
+
 ### Add loop 
 
 
