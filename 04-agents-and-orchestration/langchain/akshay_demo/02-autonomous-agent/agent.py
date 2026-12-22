@@ -60,26 +60,55 @@ if __name__ == "__main__":
 
 """
 ================================================================================
-SAMPLE EXECUTION OUTPUTS (ASSUMED)
+HOW THE RESPONSE IS GENERATED & SAMPLE OUTPUTS (ASSUMED)
 ================================================================================
 
---- Case 1: Default Question (Single Tool Call) ---
-$ python 02-autonomous-agent/agent.py
+Question: "Is Paneer Roll available right now and what is its price?"
 
-Fetching menu items...
+--- Why "Fetching menu items..." & "Fetching the stock for item: P01" appear ---
+Those lines come from `src/menu.py` (`print("Fetching menu items...")`) and
+`src/stock.py` (`print("Fetching the stock for item:", item_id)`).
+They execute *while* `agent.invoke(...)` is running its internal tool loop,
+BEFORE the `for message in result["messages"]:` loop prints anything:
 
-human What is the price of Paneer Roll?
+  1. `agent.invoke(...)` sends SystemPrompt + HumanMessage to the LLM.
+  2. LLM decides it needs the menu -> returns AIMessage(tool_calls=[menuTool]).
+  3. `create_agent` runs `menu_tool()` -> calls `src/menu.py:get_menu()`
+     -> prints: "Fetching menu items..." -> appends ToolMessage(menu JSON).
+  4. `create_agent` sends updated messages back to the LLM.
+  5. LLM sees Paneer Roll has id="P01" -> returns AIMessage(tool_calls=[stockTool(item_id="P01")]).
+  6. `create_agent` runs `stock_tool("P01")` -> calls `src/stock.py:get_stock("P01")`
+     -> prints: "Fetching the stock for item: P01" -> appends ToolMessage("2").
+  7. `create_agent` sends updated messages back to the LLM.
+  8. LLM has both price (22000 paise = ₹220) and stock (2) -> returns final AIMessage.
+  9. `agent.invoke(...)` finishes and returns `result` dict.
 
-{'name': 'menuTool', 'args': {}, 'id': 'call_abc123', 'type': 'tool_call'}
 
-tool menuTool [{'id': 'P01', 'name': 'Paneer roll', 'pricePaise': 22000}, {'id': 'V02', 'name': 'Veg wrap', 'pricePaise': 16000}, {'id': 'D03', 'name': 'Masala dosa', 'pricePaise': 8000}]
+--- 1. What `result` looks like ---
+{
+  'messages': [
+    HumanMessage(content='Is Paneer Roll available right now and what is its price?', id='msg_1'),
+    AIMessage(content='', tool_calls=[{'name': 'menuTool', 'args': {}, 'id': 'call_001', 'type': 'tool_call'}], id='msg_2'),
+    ToolMessage(content='[{"id": "P01", "name": "Paneer roll", "pricePaise": 22000}, {"id": "V02", "name": "Veg wrap", "pricePaise": 16000}, {"id": "D03", "name": "Masala dosa", "pricePaise": 8000}]', name='menuTool', tool_call_id='call_001', id='msg_3'),
+    AIMessage(content='', tool_calls=[{'name': 'stockTool', 'args': {'item_id': 'P01'}, 'id': 'call_002', 'type': 'tool_call'}], id='msg_4'),
+    ToolMessage(content='2', name='stockTool', tool_call_id='call_002', id='msg_5'),
+    AIMessage(content='Yes! Paneer Roll is currently available (we have 2 left in stock) and it costs ₹220.', id='msg_6')
+  ]
+}
 
-ai The Paneer Roll at Namaste Eats costs ₹220 (22,000 paise). Let me know if you'd like me to check if it's currently in stock!
+
+--- 2. What `result["messages"]` looks like (6 Message objects in order) ---
+[
+  0: HumanMessage  -> user's original question
+  1: AIMessage     -> empty content, tool_calls=[menuTool()]
+  2: ToolMessage   -> menuTool output (full JSON menu list)
+  3: AIMessage     -> empty content, tool_calls=[stockTool(item_id='P01')]
+  4: ToolMessage   -> stockTool output ('2')
+  5: AIMessage     -> final customer-facing answer (no tool_calls)
+]
 
 
---- Case 2: Multi-Step Question (Automatic 2-Hop Loop: menuTool -> stockTool) ---
-$ python 02-autonomous-agent/agent.py "Is Paneer Roll available right now and what is its price?"
-
+--- 3. What the `for message in result["messages"]:` loop actually prints ---
 Fetching menu items...
 Fetching the stock for item: P01
 
@@ -87,27 +116,13 @@ human Is Paneer Roll available right now and what is its price?
 
 {'name': 'menuTool', 'args': {}, 'id': 'call_001', 'type': 'tool_call'}
 
-tool menuTool [{'id': 'P01', 'name': 'Paneer roll', 'pricePaise': 22000}, {'id': 'V02', 'name': 'Veg wrap', 'pricePaise': 16000}, {'id': 'D03', 'name': 'Masala dosa', 'pricePaise': 8000}]
+tool menuTool [{"id": "P01", "name": "Paneer roll", "pricePaise": 22000}, {"id": "V02", "name": "Veg wrap", "pricePaise": 16000}, {"id": "D03", "name": "Masala dosa", "pricePaise": 8000}]
 
 {'name': 'stockTool', 'args': {'item_id': 'P01'}, 'id': 'call_002', 'type': 'tool_call'}
 
 tool stockTool 2
 
-ai Yes! Paneer Roll is currently available (we have 2 left in stock) and it costs ₹220. Would you like to check any other items on our menu?
-
-
---- Case 3: Item Not on Menu (No Hallucination Guardrail) ---
-$ python 02-autonomous-agent/agent.py "Do you serve Chicken Biryani?"
-
-Fetching menu items...
-
-human Do you serve Chicken Biryani?
-
-{'name': 'menuTool', 'args': {}, 'id': 'call_003', 'type': 'tool_call'}
-
-tool menuTool [{'id': 'P01', 'name': 'Paneer roll', 'pricePaise': 22000}, {'id': 'V02', 'name': 'Veg wrap', 'pricePaise': 16000}, {'id': 'D03', 'name': 'Masala dosa', 'pricePaise': 8000}]
-
-ai I checked our menu and we don't currently offer Chicken Biryani at Namaste Eats. Right now we have Paneer Roll (₹220), Veg Wrap (₹160), and Masala Dosa (₹80).
+ai Yes! Paneer Roll is currently available (we have 2 left in stock) and it costs ₹220.
 ================================================================================
 """
 
