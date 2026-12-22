@@ -21,6 +21,46 @@ akshay_demo/
 └── requirements.txt
 ```
 
+## How the Files Connect (Two Approaches)
+
+This demo intentionally shows **2 approaches** to building the same Namaste Eats assistant — first manually (to understand what happens under the hood), then with an autonomous agent:
+
+### Approach 1: Manual Tool Calling (`chat.py`)
+You manually wire the model, check `tool_calls`, execute 1 tool via `run_tool.py`, and send the result back to the LLM:
+
+```text
+chat.py (entry point)
+ ├──► model.py ──────► tools.py ──► src/menu.py  ──► public/menu.json
+ │     (bind_tools)                  src/stock.py ──► public/stock.json
+ └──► run_tool.py ───► tools.py
+       (manual dispatch)
+```
+
+- **Flow:** `User Question → model_with_tools.invoke() → if tool_calls: run_tool(calls[0]) → model_with_tools.invoke() → Final Answer`
+- **Limitation:** Only runs **1 tool hop**. If a question needs `menuTool` *first* (to find `id="P01"`) and then `stockTool("P01")` *second*, `chat.py` cannot loop on its own.
+
+---
+
+### Approach 2: Autonomous Agent Loop (`agent.py`)
+`create_agent(...)` replaces `model.py`, `run_tool.py`, and the manual `if/else` in `chat.py` — it binds tools, executes them, and **loops automatically** until the final answer is ready (up to `recursion_limit=20`):
+
+```text
+agent.py (entry point — uses create_agent)
+ └──► tools.py ──► src/menu.py  ──► public/menu.json
+                   src/stock.py ──► public/stock.json
+
+(model.py and run_tool.py are NOT needed in Approach 2!)
+```
+
+- **Flow:** `User Question → LLM → menuTool → LLM → stockTool("P01") → LLM → Final Answer`
+
+| Aspect | Approach 1 (`chat.py`) | Approach 2 (`agent.py`) |
+|---|---|---|
+| **Files used** | `chat.py` + `model.py` + `run_tool.py` + `tools.py` + `src/*` | `agent.py` + `tools.py` + `src/*` |
+| **Tool execution** | Manual (`run_tool(calls[0])`) | Automatic inside `create_agent` |
+| **Multi-step questions** *(menu → stock)* | ❌ Stops after 1 tool call | ✅ Loops automatically (`recursion_limit=20`) |
+| **Purpose** | Learning how tool calling works under the hood | Real production agent pattern |
+
 ## How to Run
 
 ```bash
