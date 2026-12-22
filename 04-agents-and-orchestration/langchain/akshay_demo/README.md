@@ -23,6 +23,8 @@ akshay_demo/
 
 ## How the Files Connect (Two Approaches)
 
+> See [architecture-and-flow.md](./architecture-and-flow.md) for Mermaid diagrams and a detailed step-by-step trace of both approaches.
+
 This demo intentionally shows **2 approaches** to building the same Namaste Eats assistant — first manually (to understand what happens under the hood), then with an autonomous agent:
 
 ### Approach 1: Manual Tool Calling (`chat.py`)
