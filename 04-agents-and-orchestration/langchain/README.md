@@ -12,9 +12,20 @@ Complete **360° study notes** from the DeepLearning.AI **LangChain for LLM Appl
 | 4 | Output Parsers | ✅ Completed | [04-output-parsers.md](./04-output-parsers.md) |
 | 5 | Memory | ✅ Completed | [05-memory.md](./05-memory.md) |
 | 6 | Chains | ✅ Completed | [06-chains.md](./06-chains.md) |
-| 7 | Q&A over Documents (RAG) | ⬜ Upcoming | `07-qa-over-documents.md` |
-| 8 | Evaluation | ⬜ Upcoming | `08-evaluation.md` |
-| 9 | Agents | ⬜ Upcoming | `09-agents.md` |
+| 7 | Q&A over Documents (RAG) | ⬜ Upcoming (360° Guide) | [Original Notebook](./deeplearning-ai-original-notes/04-qa-over-documents.md) |
+| 8 | Evaluation | ⬜ Upcoming (360° Guide) | [Original Notebook](./deeplearning-ai-original-notes/05-evaluation.md) |
+| 9 | Agents | ⬜ Upcoming (360° Guide) | [Original Notebook](./deeplearning-ai-original-notes/06-agents.md) |
+
+---
+
+## Original DeepLearning.AI Course Notebooks (`deeplearning-ai-original-notes/`)
+
+- [01-models-prompts-parsers.md](./deeplearning-ai-original-notes/01-models-prompts-parsers.md)
+- [02-memory.md](./deeplearning-ai-original-notes/02-memory.md)
+- [03-chains.md](./deeplearning-ai-original-notes/03-chains.md)
+- [04-qa-over-documents.md](./deeplearning-ai-original-notes/04-qa-over-documents.md)
+- [05-evaluation.md](./deeplearning-ai-original-notes/05-evaluation.md)
+- [06-agents.md](./deeplearning-ai-original-notes/06-agents.md)
 
 ---
 
