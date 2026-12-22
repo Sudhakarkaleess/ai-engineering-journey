@@ -1,4 +1,4 @@
-"""Converted from langchain/chat.js — manual single-turn tool-calling flow."""
+"""Approach 1 (Manual Tool Calling) — manual single-turn tool-calling flow."""
 
 import sys
 from model import model_with_tools

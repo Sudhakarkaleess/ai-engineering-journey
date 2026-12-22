@@ -1,4 +1,4 @@
-"""Converted from langchain/model.js — LLM initialization and tool binding."""
+"""Approach 1 (Manual Tool Calling) — LLM initialization and manual tool binding."""
 
 from dotenv import load_dotenv
 from langchain_openai import ChatOpenAI

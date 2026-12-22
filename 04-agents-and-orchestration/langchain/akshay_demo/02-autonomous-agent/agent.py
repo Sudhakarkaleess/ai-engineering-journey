@@ -1,4 +1,4 @@
-"""Converted from langchain/agent.js — full autonomous agent loop with create_agent."""
+"""Approach 2 (Autonomous Agent) — full multi-step agent loop using create_agent."""
 
 import sys
 from dotenv import load_dotenv

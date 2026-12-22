@@ -1,4 +1,4 @@
-"""Converted from langchain/tools.js — LangChain tools for Namaste Eats Restaurant."""
+"""Approach 1 (Manual Tool Calling) — LangChain tools for Namaste Eats Restaurant."""
 
 import sys
 from pathlib import Path

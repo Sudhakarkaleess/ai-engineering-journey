@@ -1,4 +1,4 @@
-"""Converted from langchain/runTool.js — dispatches a single tool call."""
+"""Approach 1 (Manual Tool Calling) — manual tool dispatcher."""
 
 from langchain_core.messages import ToolMessage
 from tools import menu_tool, stock_tool
