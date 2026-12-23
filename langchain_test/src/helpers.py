@@ -34,13 +34,13 @@ def get_stock(item_id: str) -> int | None:
         raise
 
 
-if __name__ == "__main__":
-    menu = get_menu()
-    print(f"Total recipes: {len(menu)}")
-    print("First recipe:", menu[0]["id"], "-", menu[0]["name"])
+# if __name__ == "__main__":
+#     menu = get_menu()
+#     print(f"Total recipes: {len(menu)}")
+#     print("First recipe:", menu[0]["id"], "-", menu[0]["name"])
 
-    stock = get_stock(str(menu[0]["id"]))
-    print("Stock (servings):", stock)
+#     stock = get_stock(str(menu[0]["id"]))
+#     print("Stock (servings):", stock)
 
-    missing = get_stock("1")
-    print("Missing item (expected None):", missing)
+#     missing = get_stock("1")
+#     print("Missing item (expected None):", missing)

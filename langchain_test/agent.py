@@ -1,6 +1,7 @@
 import sys
 from langchain.agents import create_agent
 from model import model
+from tools import menu_tool, stock_tool
 
 SYSTEM_PROMPT = """You are a helpful and friendly AI assistant for Namaste Eats Restaurant. Your role is to answer customer questions related to the restaurant's menu and the availability of menu items.
 
@@ -23,7 +24,9 @@ Your primary objective is to provide customers with accurate information about N
 agent = create_agent(
     model=model,
     system_prompt=SYSTEM_PROMPT,
+    tools=[menu_tool, stock_tool],
 )
+
 
 def main() -> None:
     question = sys.argv[1] if len(sys.argv) > 1 else "What is the price of Paneer Roll?"
@@ -32,7 +35,20 @@ def main() -> None:
         {"messages": [{"role": "user", "content": question}]},
         config={"recursion_limit": 20},
     )
-    print(result)
+
+    for message in result["messages"]:
+        msg_type = message.type
+
+        if getattr(message, "tool_calls", None):
+            for call in message.tool_calls:
+                print(f"ai    -> call {call['name']}({call['args']})")
+        elif msg_type == "tool":
+            content = str(message.content)
+            preview = content if len(content) <= 120 else f"{content[:120]}... ({len(content)} chars)"
+            print(f"tool  <- [{message.name}] {preview}")
+        else:
+            print(f"{msg_type:<5} : {message.content}")
+
 
 if __name__ == "__main__":
     main()
